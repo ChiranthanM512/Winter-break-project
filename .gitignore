@@ -1,0 +1,37 @@
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Local databases
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# Application data and generated reports
+/incoming_uploads/*
+!/incoming_uploads/.gitkeep
+/archive/*
+!/archive/.gitkeep
+/reports/*
+!/reports/.gitkeep
+/campus_placement_report.pdf
+/campus_placement_students.csv
+
+# Streamlit
+.streamlit/secrets.toml
+
+# IDE and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
