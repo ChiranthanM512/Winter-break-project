@@ -20,8 +20,9 @@ from analytics_service import (
     get_top_skills_analytics,
     run_ai_analyst,
 )
-from db import ensure_schema_initialized, get_upload_logs, readonly_engine
+from db import ensure_schema_initialized, get_upload_logs, readonly_engine, upsert_placement_records
 from ingestion_agent import ingest_file_to_db
+from nlp_extractor import dataframe_to_upsert_records, extract_raw_text, extract_structured_from_text
 from ml_model import DEFAULT_DATASET_PATH, predict_single_student, train_and_evaluate
 from scheduler import scan_incoming_uploads
 from search_service import (
@@ -361,22 +362,44 @@ def _render_upload_tab() -> None:
         with st.container(border=True):
             st.markdown('<div class="section-title">Upload Daily Placement Spreadsheet</div>', unsafe_allow_html=True)
             uploaded_file = st.file_uploader(
-                "Drop `.csv` or `.xlsx` files (`USN`, `Roll No`, `Dept`, `CTC`, `Skills`)",
-                type=["csv", "xlsx", "xls"],
+                "Drop `.csv`, `.xlsx` spreadsheets or `.pdf`, `.docx`, `.txt` files",
+                type=["csv", "xlsx", "xls", "pdf", "docx", "txt"],
             )
             if uploaded_file is not None and st.button("Process & Upsert Uploaded File", type="primary"):
-                with st.spinner("Running LangGraph PII-masked ingestion & database upsert..."):
-                    res = ingest_file_to_db(uploaded_file, filename=uploaded_file.name)
-                st.success(
-                    f"Ingested **{res['filename']}**: {res['rows_processed']} rows upserted, "
-                    f"{res['rows_flagged']} flagged ({res['status']})."
-                )
-                st.caption(f"Mapping Notes: {res['mapping_notes']}")
-                with st.expander("View Header Mapping & PII-Masked Sample"):
-                    st.json({"header_mapping": res["header_mapping"], "masked_sample": res["masked_sample"]})
-                if res["flagged_rows"]:
-                    st.warning("Some rows failed validation:")
-                    st.dataframe(pd.DataFrame(res["flagged_rows"]), width="stretch")
+                if uploaded_file.name.lower().endswith((".pdf", ".docx", ".txt")):
+                    with st.spinner("Converting unstructured document via NLP & saving to database..."):
+                        raw_txt = extract_raw_text(uploaded_file, uploaded_file.name)
+                        extracted_df, nlp_note = extract_structured_from_text(raw_txt)
+                        records = dataframe_to_upsert_records(extracted_df)
+                        flagged = max(0, len(extracted_df) - len(records))
+                        res = upsert_placement_records(
+                            records=records,
+                            filename=uploaded_file.name,
+                            rows_flagged=flagged,
+                            status="Completed (NLP)",
+                        )
+                    st.cache_resource.clear()
+                    st.success(
+                        f"Ingested **{res['filename']}**: {res['rows_processed']} rows upserted, "
+                        f"{res['rows_flagged']} flagged ({res['status']})."
+                    )
+                    st.caption(f"NLP Notes: {nlp_note}")
+                    if not extracted_df.empty:
+                        with st.expander("View Structured Records Extracted from Document"):
+                            st.dataframe(extracted_df, width="stretch", hide_index=True)
+                else:
+                    with st.spinner("Running LangGraph PII-masked ingestion & database upsert..."):
+                        res = ingest_file_to_db(uploaded_file, filename=uploaded_file.name)
+                    st.success(
+                        f"Ingested **{res['filename']}**: {res['rows_processed']} rows upserted, "
+                        f"{res['rows_flagged']} flagged ({res['status']})."
+                    )
+                    st.caption(f"Mapping Notes: {res['mapping_notes']}")
+                    with st.expander("View Header Mapping & PII-Masked Sample"):
+                        st.json({"header_mapping": res["header_mapping"], "masked_sample": res["masked_sample"]})
+                    if res["flagged_rows"]:
+                        st.warning("Some rows failed validation:")
+                        st.dataframe(pd.DataFrame(res["flagged_rows"]), width="stretch")
 
     with col_right:
         with st.container(border=True):
