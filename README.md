@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Campus Placement Data Analytics, Student Search, and Placement Prediction System
 
 End-to-end Python web application combining **PostgreSQL / Supabase DBMS** (`pg_trgm` fuzzy search & role-based access), **Scikit-learn ML** (leakage-free placement prediction), and **LangGraph + Hugging Face** (`Qwen/Qwen2.5-Coder-32B-Instruct` with local deterministic fallbacks) in a 5-tab **Streamlit** dashboard.
